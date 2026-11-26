@@ -1,0 +1,17 @@
+# Package-local recipe. Stage checksummed sources with packaging/arch/build.sh.
+pkgname=aco-arch-dotfiles-sddm
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='ACO login screen: SDDM with the aco theme, clock first, then picture and password (not enabled automatically)'
+arch=('any')
+url='https://github.com/Akademie-Olympia/aco-arch-dotfiles'
+license=('LicenseRef-arch-dotfiles-bundle')
+depends=('aco-arch-dotfiles-core>=0.3.0' 'aco-arch-dotfiles-aco-theme' 'aco-arch-dotfiles-wallpaper' 'sddm' 'qt6-declarative' 'librsvg' 'adwaita-fonts' 'ttf-jetbrains-mono-nerd')
+optdepends=()
+options=('!strip')
+source=('payload.tar.gz')
+sha256sums=('__SOURCE_SHA256__')
+
+package() {
+    cp -a "$srcdir/usr" "$pkgdir/"
+}

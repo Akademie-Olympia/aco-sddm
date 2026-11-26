@@ -1,0 +1,12 @@
+[SddmGreeterTheme]
+Name=ACO
+Description=ACO login screen: clock first, then the last user's picture and password
+Author=ACO
+License=MIT
+Type=sddm-theme
+Version=0.1.0
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=aco
+Theme-API=2.0
+QtVersion=6

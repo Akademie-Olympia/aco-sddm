@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# aco-login: the ACO login screen (SDDM with the "aco" theme).
+#
+#   aco-login theme [USER]          render colours and background; with USER, use that
+#                                   user's aco-theme choices (mode, accent, overrides)
+#   aco-login background FILE       use an own image on the login screen
+#   aco-login background --reset    back to the generated ACO background
+#   aco-login avatar USER FILE      round picture of USER on the login screen
+#   aco-login enable | disable      switch the graphical login on or off (next boot)
+#   aco-login test                  preview the theme in a window (inside a session)
+#   aco-login status                show what is configured
+#
+# The theme is assembled in /var/lib/aco-sddm/themes/aco: the QML files from the
+# package, theme.conf rendered by aco-theme and the background. SDDM reads it through
+# /usr/lib/sddm/sddm.conf.d/zz-aco.conf. `theme --if-stale` runs before each SDDM start.
+# Everything that writes needs root.
+set -euo pipefail
+
+defaults=/usr/share/arch-dotfiles/sddm
+state=/var/lib/aco-sddm
+theme_dir=$state/themes/aco
+engine=${ACO_THEME_ENGINE:-/usr/share/arch-dotfiles/aco-theme/theme.sh}
+wallpaper_template=${ACO_WALLPAPER_TEMPLATE:-/usr/share/arch-dotfiles/wallpaper/aco-theme/aco.svg.tpl}
+# Rendered once for all screens; the theme scales it to cover each monitor.
+background_size=(2560 1440)
+avatars=/var/lib/AccountsService/icons
+work=""
+trap '[[ -z $work ]] || rm -rf "$work"' EXIT
+
+die() { printf 'aco-login: %s\n' "$*" >&2; exit 1; }
+need_root() { ((EUID == 0)) || die "needs root: sudo aco-login $*"; }
+usage() { sed -n '2,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'; }
+
+# Show the custom image if one is set, else the generated one.
+link_background() {
+    local target=$state/background-aco.png
+    [[ -f $state/background-custom ]] && target=$state/background-custom
+    ln -sfn "$target" "$theme_dir/background.png"
+}
+
+cmd_theme() {
+    need_root theme
+    local user=${1:-} home template file
+    if [[ $user == --if-stale ]]; then
+        # Re-render after package updates; keep the user chosen last time.
+        user=$(cat "$state/theme-user" 2>/dev/null || true)
+        if [[ -f $theme_dir/theme.conf ]]; then
+            local stale=0
+            for template in "$defaults"/aco-theme/*.tpl "$defaults"/theme/* "$wallpaper_template" "$engine"; do
+                [[ $template -nt $theme_dir/theme.conf ]] && stale=1
+            done
+            ((stale)) || return 0
+        fi
+    fi
+    [[ -f $engine ]] || die "aco-theme not found ($engine)"
+    work=$(mktemp -d)
+    mkdir -p "$work/sddm/aco-theme" "$work/aco"
+    cp "$defaults"/aco-theme/*.tpl "$work/sddm/aco-theme/"
+    if [[ -f $wallpaper_template ]]; then
+        mkdir -p "$work/wallpaper/aco-theme"
+        cp "$wallpaper_template" "$work/wallpaper/aco-theme/"
+    fi
+    if [[ -n $user ]]; then
+        home=$(getent passwd "$user" | cut -d: -f6) || die "unknown user '$user'"
+        cp -f "$home"/.config/aco/theme.conf "$home"/.config/aco/theme.local.conf "$work/aco/" 2>/dev/null || true
+    fi
+    XDG_CONFIG_HOME=$work XDG_STATE_HOME=$work/state bash "$engine" --quiet render
+
+    install -d -m 0755 "$theme_dir"
+    for file in "$defaults"/theme/*; do
+        install -m 0644 "$file" "$theme_dir/"
+    done
+    install -m 0644 "$work/aco/theme/sddm/theme.conf" "$theme_dir/theme.conf"
+    if [[ -f $work/aco/theme/wallpaper/aco.svg ]]; then
+        rsvg-convert --width "${background_size[0]}" --height "${background_size[1]}" \
+            --output "$state/background-aco.png.tmp" "$work/aco/theme/wallpaper/aco.svg"
+        chmod 0644 "$state/background-aco.png.tmp"
+        mv -f "$state/background-aco.png.tmp" "$state/background-aco.png"
+    fi
+    printf '%s\n' "$user" >"$state/theme-user"
+    link_background
+    echo "aco-login: login theme rendered${user:+ with the choices of $user}"
+}
+
+cmd_background() {
+    need_root background
+    local file=${1:-}
+    [[ -n $file ]] || die "usage: aco-login background FILE | --reset"
+    if [[ $file == --reset ]]; then
+        rm -f "$state/background-custom"
+    else
+        [[ -f $file ]] || die "no such file: $file"
+        install -m 0644 "$file" "$state/background-custom"
+    fi
+    [[ -d $theme_dir ]] || cmd_theme
+    link_background
+    echo "aco-login: background set"
+}
+
+# SDDM shows the AccountsService picture of a user (the same one GNOME uses).
+cmd_avatar() {
+    need_root avatar
+    local user=${1:-} file=${2:-}
+    [[ -n $user && -f $file ]] || die "usage: aco-login avatar USER FILE"
+    getent passwd "$user" >/dev/null || die "unknown user '$user'"
+    install -d -m 0755 "$avatars"
+    install -m 0644 "$file" "$avatars/$user"
+    echo "aco-login: picture of $user set"
+}
+
+cmd_enable() {
+    need_root enable
+    [[ -f $theme_dir/theme.conf ]] || cmd_theme
+    systemctl enable sddm.service
+    echo "aco-login: graphical login enabled; it starts at the next boot."
+}
+
+cmd_disable() {
+    need_root disable
+    systemctl disable sddm.service
+    echo "aco-login: graphical login disabled (back to the text console)."
+}
+
+cmd_test() {
+    [[ -f $theme_dir/theme.conf ]] || die "theme not rendered yet: sudo aco-login theme"
+    exec sddm-greeter-qt6 --test-mode --theme "$theme_dir"
+}
+
+cmd_status() {
+    local enabled
+    enabled=$(systemctl is-enabled sddm.service 2>/dev/null) || true
+    printf 'service:     %s\n' "${enabled:-not installed}"
+    printf 'theme:       %s\n' "$([[ -f $theme_dir/theme.conf ]] && echo "rendered ($theme_dir)" || echo missing)"
+    printf 'background:  %s\n' "$(readlink "$theme_dir/background.png" 2>/dev/null || echo missing)"
+    printf 'colours of:  %s\n' "$(cat "$state/theme-user" 2>/dev/null | grep . || echo "defaults")"
+}
+
+case ${1:-status} in
+    theme) shift; cmd_theme "$@" ;;
+    background) shift; cmd_background "$@" ;;
+    avatar) shift; cmd_avatar "$@" ;;
+    enable) cmd_enable ;;
+    disable) cmd_disable ;;
+    test) cmd_test ;;
+    status) cmd_status ;;
+    -h | --help | help) usage ;;
+    *) usage >&2; exit 2 ;;
+esac
