@@ -7,5 +7,6 @@ fg={{bar_light_fg}}
 accent={{accent}}
 red={{red}}
 font={{ui_font}}
+clockFormat={{clock_qt}}
 iconFont={{icon_font}}
 radius={{radius_large}}
