@@ -159,7 +159,7 @@ Rectangle {
             onTriggered: {
                 const now = new Date()
                 date.text = now.toLocaleDateString(Qt.locale(), "dddd, d. MMMM")
-                time.text = now.toLocaleTimeString(Qt.locale(), "HH:mm")
+                time.text = now.toLocaleTimeString(Qt.locale(), config.clockFormat || "HH:mm")
             }
         }
     }

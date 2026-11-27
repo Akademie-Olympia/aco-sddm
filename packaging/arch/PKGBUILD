@@ -6,7 +6,7 @@ pkgdesc='ACO login screen: SDDM with the aco theme, clock first, then picture an
 arch=('any')
 url='https://github.com/Akademie-Olympia/aco-arch-dotfiles'
 license=('LicenseRef-arch-dotfiles-bundle')
-depends=('aco-arch-dotfiles-core>=0.3.0' 'aco-arch-dotfiles-aco-theme' 'aco-arch-dotfiles-wallpaper' 'sddm' 'qt6-declarative' 'librsvg' 'adwaita-fonts' 'ttf-jetbrains-mono-nerd')
+depends=('aco-arch-dotfiles-core>=0.3.0' 'aco-arch-dotfiles-aco-theme>=0.4.0' 'aco-arch-dotfiles-wallpaper' 'sddm' 'qt6-declarative' 'librsvg' 'adwaita-fonts' 'ttf-jetbrains-mono-nerd')
 optdepends=()
 options=('!strip')
 source=('payload.tar.gz')
